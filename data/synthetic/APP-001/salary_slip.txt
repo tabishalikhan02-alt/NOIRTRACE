@@ -1,0 +1,30 @@
+# MONTHLY SALARY SLIP
+
+**Document ID:** DOC-002  
+**Application ID:** APP-001  
+**Document Type:** Salary Slip
+
+---
+
+**Employee Name:** Ananya Sharma  
+**Employer:** Northstar Technologies  
+**Employee ID:** SYN-EMP-1042  
+**Designation:** Software Engineer  
+**Salary Month:** September 2026
+
+### Salary Breakdown
+
+| Component | Amount |
+|---|---:|
+| Basic Salary | ₹25,000 |
+| House Rent Allowance | ₹12,000 |
+| Other Allowances | ₹8,000 |
+| **Gross Monthly Salary** | **₹45,000** |
+| Deductions | ₹0 |
+| **Net Monthly Salary** | **₹45,000** |
+
+**Payment Status:** Paid
+
+---
+
+**Note:** This is a fictional salary slip generated exclusively for NOIRTRACE software testing. It is not an official financial document.

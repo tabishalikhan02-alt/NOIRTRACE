@@ -1,0 +1,16 @@
+# IDENTITY DOCUMENT
+
+**Document ID:** DOC-001  
+**Application ID:** APP-001  
+**Document Type:** Identity  
+**Issuing Authority:** Synthetic Document Authority
+
+---
+
+**Full Name:** Ananya Sharma  
+**Date of Birth:** 14 August 2001  
+**Document Reference:** SYN-ID-2026-001
+
+---
+
+**Note:** This is a fictional document generated exclusively for software testing and demonstration. It is not an official identity document.
