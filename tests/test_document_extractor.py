@@ -2,6 +2,7 @@
 
 from app.document_loader import load_application_documents
 from app.document_extractor import extract_bank_fields
+from app.document_extractor import extract_application_fields
 from app.document_extractor import (
     extract_identity_fields,
     extract_salary_fields,
@@ -110,5 +111,20 @@ def test_bank_statement_balance_reconciliation():
     )
 
     assert calculated_balance == result["closing_balance"]
+
+
+def test_extract_application_fields():
+    result = extract_application_fields("APP-001")
+
+    assert result["application_id"] == "APP-001"
+
+    assert result["identity"]["full_name"] == "Ananya Sharma"
+
+    assert result["salary"]["net_monthly_salary"] == 45000
+
+    assert result["bank_statement"]["account_holder"] == "Ananya Sharma"
+
+    assert len(result["bank_statement"]["transactions"]) == 4
+
 
 

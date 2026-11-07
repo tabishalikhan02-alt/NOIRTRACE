@@ -137,3 +137,29 @@ def extract_bank_fields(content: str) -> dict:
         "transactions": transactions,
     }
 
+from app.document_loader import load_application_documents
+
+
+def extract_application_fields(application_id: str) -> dict:
+    """Extract structured information from all application documents."""
+
+    documents = load_application_documents(application_id)
+
+    identity_fields = extract_identity_fields(
+        documents["identity_document.txt"]
+    )
+
+    salary_fields = extract_salary_fields(
+        documents["salary_slip.txt"]
+    )
+
+    bank_fields = extract_bank_fields(
+        documents["bank_statement.txt"]
+    )
+
+    return {
+        "application_id": application_id,
+        "identity": identity_fields,
+        "salary": salary_fields,
+        "bank_statement": bank_fields,
+    }
