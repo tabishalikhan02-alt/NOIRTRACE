@@ -209,42 +209,62 @@ from app.document_loader import (
 
 from app.models import EvidenceReference
 
-
 def extract_application_fields(application_id: str) -> dict:
-    """Extract structured information from all application documents."""
+    """Extract structured information and generate evidence references."""
 
     documents = load_application_documents(application_id)
 
-    identity_fields = extract_identity_fields(
-        documents["identity_document.txt"]
-    )
+    identity_content = documents["identity_document.txt"]
+    salary_content = documents["salary_slip.txt"]
+    bank_content = documents["bank_statement.txt"]
 
-    salary_fields = extract_salary_fields(
-        documents["salary_slip.txt"]
-    )
-
-    bank_fields = extract_bank_fields(
-        documents["bank_statement.txt"]
-    )
+    identity_fields = extract_identity_fields(identity_content)
+    salary_fields = extract_salary_fields(salary_content)
+    bank_fields = extract_bank_fields(bank_content)
 
     evidence_references = []
     evidence_counter = 1
 
-    salary_content = documents["salary_slip.txt"]
-    bank_content = documents["bank_statement.txt"]
-
+    identity_document_id = get_metadata_value(
+        identity_content, "Document ID"
+    )
     salary_document_id = get_metadata_value(
         salary_content, "Document ID"
     )
-
     bank_document_id = get_metadata_value(
         bank_content, "Document ID"
     )
 
+    def add_evidence(
+        document_id: str,
+        field_name: str,
+        extracted_value: str,
+        source_text: str,
+    ) -> str:
+        """Create an evidence reference and return its ID."""
+
+        nonlocal evidence_counter
+
+        evidence_id = f"{application_id}-E{evidence_counter:03d}"
+
+        evidence_references.append(
+            EvidenceReference(
+                evidence_id=evidence_id,
+                document_id=document_id,
+                page_number=1,
+                field_name=field_name,
+                extracted_value=extracted_value,
+                source_text=source_text,
+            )
+        )
+
+        evidence_counter += 1
+
+        return evidence_id
+
     # Evidence 1: Declared net salary.
     salary_source = extract_table_source_line(
-        salary_content,
-        "Net Monthly Salary",
+        salary_content, "Net Monthly Salary"
     )
 
     if (
@@ -252,30 +272,17 @@ def extract_application_fields(application_id: str) -> dict:
         and salary_document_id
         and salary_source
     ):
-        evidence_id = f"{application_id}-E{evidence_counter:03d}"
-
-        evidence_references.append(
-            EvidenceReference(
-                evidence_id=evidence_id,
-                document_id=salary_document_id,
-                page_number=1,
-                field_name="net_monthly_salary",
-                extracted_value=str(
-                    salary_fields["net_monthly_salary"]
-                ),
-                source_text=salary_source,
-            )
+        salary_fields["net_monthly_salary_evidence_id"] = add_evidence(
+            salary_document_id,
+            "net_monthly_salary",
+            str(salary_fields["net_monthly_salary"]),
+            salary_source,
         )
 
-        salary_fields["net_monthly_salary_evidence_id"] = evidence_id
-
-        evidence_counter += 1
-
-    # Evidence 2: Employer credits in the bank statement.
+    # Evidence 2: Employer credit.
     employer_name = salary_fields["employer_name"]
 
     if employer_name and bank_document_id:
-
         for transaction in bank_fields["transactions"]:
 
             is_employer_credit = (
@@ -296,22 +303,91 @@ def extract_application_fields(application_id: str) -> dict:
             if not transaction_source:
                 continue
 
-            evidence_id = f"{application_id}-E{evidence_counter:03d}"
-
-            evidence_references.append(
-                EvidenceReference(
-                    evidence_id=evidence_id,
-                    document_id=bank_document_id,
-                    page_number=1,
-                    field_name="employer_credit",
-                    extracted_value=str(transaction["amount"]),
-                    source_text=transaction_source,
-                )
+            transaction["evidence_id"] = add_evidence(
+                bank_document_id,
+                "employer_credit",
+                str(transaction["amount"]),
+                transaction_source,
             )
 
-            transaction["evidence_id"] = evidence_id
+    # Evidence 3: Identity document full name.
+    identity_source = extract_labeled_source_line(
+        identity_content, "Full Name"
+    )
 
-            evidence_counter += 1
+    if (
+        identity_fields["full_name"]
+        and identity_document_id
+        and identity_source
+    ):
+        identity_fields["full_name_evidence_id"] = add_evidence(
+            identity_document_id,
+            "full_name",
+            identity_fields["full_name"],
+            identity_source,
+        )
+
+    # Evidence 4: Salary slip employee name.
+    employee_name_source = extract_labeled_source_line(
+        salary_content, "Employee Name"
+    )
+
+    if (
+        salary_fields["employee_name"]
+        and salary_document_id
+        and employee_name_source
+    ):
+        salary_fields["employee_name_evidence_id"] = add_evidence(
+            salary_document_id,
+            "employee_name",
+            salary_fields["employee_name"],
+            employee_name_source,
+        )
+
+    # Evidence 5: Bank account holder.
+    account_holder_source = extract_labeled_source_line(
+        bank_content, "Account Holder"
+    )
+
+    if (
+        bank_fields["account_holder"]
+        and bank_document_id
+        and account_holder_source
+    ):
+        bank_fields["account_holder_evidence_id"] = add_evidence(
+            bank_document_id,
+            "account_holder",
+            bank_fields["account_holder"],
+            account_holder_source,
+        )
+
+    # Evidence 6 onwards: Other credit transactions.
+    # These may later be investigated as unattributed credits.
+    if bank_document_id:
+        for transaction in bank_fields["transactions"]:
+
+            if transaction["transaction_type"] != "credit":
+                continue
+
+            # Employer credits already have evidence.
+            if transaction.get("evidence_id"):
+                continue
+
+            transaction_source = extract_transaction_source_line(
+                bank_content,
+                transaction["date"],
+                transaction["description"],
+            )
+
+            if not transaction_source:
+                continue
+
+            transaction["evidence_id"] = add_evidence(
+                bank_document_id,
+                "credit_transaction",
+                str(transaction["amount"]),
+                transaction_source,
+            )
 
     return {
         "application_id": application_id,

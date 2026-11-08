@@ -1,4 +1,5 @@
 
+from app.document_extractor import extract_application_fields
 from app.models import (
     FindingSeverity,
     VerificationFinding,
@@ -18,12 +19,26 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
 
     application_id = fields["application_id"]
 
-    identity_name = fields["identity"]["full_name"]
-    salary_name = fields["salary"]["employee_name"]
-    bank_name = fields["bank_statement"]["account_holder"]
+    identity = fields["identity"]
+    salary = fields["salary"]
+    bank_statement = fields["bank_statement"]
+
+    identity_name = identity["full_name"]
+    salary_name = salary["employee_name"]
+    bank_name = bank_statement["account_holder"]
 
     # Check 1: Compare applicant names across documents.
     names = [identity_name, salary_name, bank_name]
+
+    name_evidence_ids = [
+        evidence_id
+        for evidence_id in [
+            identity.get("full_name_evidence_id"),
+            salary.get("employee_name_evidence_id"),
+            bank_statement.get("account_holder_evidence_id"),
+        ]
+        if evidence_id
+    ]
 
     if not all(names):
         findings.append(
@@ -31,8 +46,11 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
                 finding_id=f"{application_id}-NAME-001",
                 application_id=application_id,
                 finding_type="missing_identity_information",
-                description="One or more documents are missing the applicant's name.",
+                description=(
+                    "One or more documents are missing the applicant's name."
+                ),
                 severity=FindingSeverity.MEDIUM,
+                evidence_ids=name_evidence_ids,
             )
         )
 
@@ -51,23 +69,25 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
                     "the identity, salary, and bank documents."
                 ),
                 severity=FindingSeverity.MEDIUM,
+                evidence_ids=name_evidence_ids,
             )
         )
 
     # Check 2: Compare declared salary against employer credits.
-    declared_salary = fields["salary"]["net_monthly_salary"]
-    employer_name = fields["salary"]["employer_name"]
+    declared_salary = salary["net_monthly_salary"]
+    employer_name = salary["employer_name"]
 
-    transactions = fields["bank_statement"]["transactions"]
+    transactions = bank_statement["transactions"]
 
     employer_credit_transactions = [
-    transaction
-    for transaction in transactions
-    if (
-        transaction["transaction_type"] == "credit"
-        and transaction["description"].strip().casefold()
-        == employer_name.strip().casefold()
-    )
+        transaction
+        for transaction in transactions
+        if (
+            employer_name
+            and transaction["transaction_type"] == "credit"
+            and transaction["description"].strip().casefold()
+            == employer_name.strip().casefold()
+        )
     ]
 
     employer_credits = [
@@ -78,7 +98,7 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
     employer_credit_total = sum(employer_credits)
 
     # Collect evidence supporting the salary comparison.
-    salary_evidence_id = fields["salary"].get(
+    salary_evidence_id = salary.get(
         "net_monthly_salary_evidence_id"
     )
 
@@ -134,12 +154,22 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
         for transaction in transactions
         if (
             transaction["transaction_type"] == "credit"
-            and transaction["description"].strip().casefold()
-            != employer_name.strip().casefold()
+            and (
+                not employer_name
+                or transaction["description"].strip().casefold()
+                != employer_name.strip().casefold()
+            )
         )
     ]
 
     for index, transaction in enumerate(other_credits, start=1):
+
+        transaction_evidence_ids = (
+            [transaction["evidence_id"]]
+            if transaction.get("evidence_id")
+            else []
+        )
+
         findings.append(
             VerificationFinding(
                 finding_id=f"{application_id}-CREDIT-{index:03d}",
@@ -152,7 +182,63 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
                     "have not been established."
                 ),
                 severity=FindingSeverity.LOW,
+                evidence_ids=transaction_evidence_ids,
             )
         )
 
     return findings
+
+def test_unattributed_credit_references_correct_evidence():
+    fields = extract_application_fields("APP-001")
+
+    findings = verify_application_fields(fields)
+
+    upi_finding = next(
+        finding
+        for finding in findings
+        if finding.finding_type == "unattributed_credit"
+    )
+
+    evidence_by_id = {
+        evidence.evidence_id: evidence
+        for evidence in fields["evidence_references"]
+    }
+
+    assert upi_finding.evidence_ids == ["APP-001-E006"]
+
+    evidence = evidence_by_id["APP-001-E006"]
+
+    assert evidence.document_id == "DOC-003"
+    assert evidence.field_name == "credit_transaction"
+    assert evidence.extracted_value == "10000"
+    assert "UPI Transfer - R. Mehta" in evidence.source_text
+    assert "₹10,000" in evidence.source_text
+
+def test_identity_mismatch_references_correct_evidence():
+    fields = extract_application_fields("APP-001")
+
+    # Simulate an extracted name that differs from the identity document.
+    fields["salary"]["employee_name"] = "Ananya K Sharma"
+
+    findings = verify_application_fields(fields)
+
+    name_finding = next(
+        finding
+        for finding in findings
+        if finding.finding_type == "identity_name_mismatch"
+    )
+
+    evidence_by_id = {
+        evidence.evidence_id: evidence
+        for evidence in fields["evidence_references"]
+    }
+
+    assert name_finding.evidence_ids == [
+        "APP-001-E003",
+        "APP-001-E004",
+        "APP-001-E005",
+    ]
+
+    assert evidence_by_id["APP-001-E003"].document_id == "DOC-001"
+    assert evidence_by_id["APP-001-E004"].document_id == "DOC-002"
+    assert evidence_by_id["APP-001-E005"].document_id == "DOC-003"
