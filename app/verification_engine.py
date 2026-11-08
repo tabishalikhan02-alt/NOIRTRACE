@@ -60,17 +60,42 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
 
     transactions = fields["bank_statement"]["transactions"]
 
+    employer_credit_transactions = [
+    transaction
+    for transaction in transactions
+    if (
+        transaction["transaction_type"] == "credit"
+        and transaction["description"].strip().casefold()
+        == employer_name.strip().casefold()
+    )
+    ]
+
     employer_credits = [
         transaction["amount"]
-        for transaction in transactions
-        if (
-            transaction["transaction_type"] == "credit"
-            and transaction["description"].strip().casefold()
-            == employer_name.strip().casefold()
-        )
+        for transaction in employer_credit_transactions
     ]
 
     employer_credit_total = sum(employer_credits)
+
+    # Collect evidence supporting the salary comparison.
+    salary_evidence_id = fields["salary"].get(
+        "net_monthly_salary_evidence_id"
+    )
+
+    employer_credit_evidence_ids = [
+        transaction["evidence_id"]
+        for transaction in employer_credit_transactions
+        if transaction.get("evidence_id")
+    ]
+
+    salary_evidence_ids = [
+        evidence_id
+        for evidence_id in [
+            salary_evidence_id,
+            *employer_credit_evidence_ids,
+        ]
+        if evidence_id
+    ]
 
     if declared_salary is None or not employer_credits:
         findings.append(
@@ -83,6 +108,7 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
                     "with an identified employer credit."
                 ),
                 severity=FindingSeverity.MEDIUM,
+                evidence_ids=salary_evidence_ids,
             )
         )
 
@@ -98,6 +124,7 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
                     f"₹{employer_credit_total}."
                 ),
                 severity=FindingSeverity.MEDIUM,
+                evidence_ids=salary_evidence_ids,
             )
         )
 
