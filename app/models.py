@@ -102,3 +102,40 @@ class ReviewDecision(BaseModel):
     reviewed_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
+
+
+from app.models import VerificationFinding
+
+
+def validate_finding_for_review(
+    application_id: str,
+    finding_id: str,
+    findings: list[VerificationFinding],
+) -> VerificationFinding:
+    """Verify that a finding exists and belongs to the application."""
+
+    matching_findings = [
+        finding
+        for finding in findings
+        if finding.finding_id == finding_id
+    ]
+
+    if not matching_findings:
+        raise LookupError(
+            f"Finding '{finding_id}' does not exist."
+        )
+
+    if len(matching_findings) > 1:
+        raise ValueError(
+            f"Duplicate finding ID '{finding_id}' detected."
+        )
+
+    finding = matching_findings[0]
+
+    if finding.application_id != application_id:
+        raise PermissionError(
+            "The finding does not belong to this application."
+        )
+
+    return finding
+
