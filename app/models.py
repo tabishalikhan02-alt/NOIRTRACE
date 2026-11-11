@@ -97,7 +97,7 @@ class ReviewDecision(BaseModel):
 
     reviewer_id: str
     action: ReviewAction
-    reasoning: str
+    reasoning: str = Field(min_length=1)
 
     reviewed_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
