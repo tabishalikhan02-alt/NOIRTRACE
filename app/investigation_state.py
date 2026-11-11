@@ -20,6 +20,7 @@ class InvestigationState(TypedDict):
 
     # Information that cannot currently be verified
     unknowns: list[str]
+    investigation_report: dict[str, Any]
 
     # Overall investigation status
     investigation_status: Literal[
