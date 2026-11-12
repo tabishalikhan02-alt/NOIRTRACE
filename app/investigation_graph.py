@@ -1,17 +1,21 @@
 
+
 from langgraph.graph import StateGraph, START, END
 
 from app.investigation_state import InvestigationState
 from app.agent_tools import create_evidence_retrieval_tool
 from app.investigation_llm import generate_investigation_report
+from app.investigation_validation import validate_investigation_report
 
 
 def select_finding(state: InvestigationState) -> dict:
     """Select the finding assigned for investigation."""
 
     return {
-        "investigation_status": "in_progress"
+        "investigation_status": "in_progress",
+        "failure_stage": "none",
     }
+
 
 
 def retrieve_evidence_node(
@@ -21,36 +25,73 @@ def retrieve_evidence_node(
 
     finding = state["finding"]
 
-    evidence_tool = create_evidence_retrieval_tool(
-        finding=finding,
-        evidence_references=state["evidence_references"],
-    )
-
     retrieved_evidence = []
+    tool_calls = 0
 
-    for evidence_id in finding.get("evidence_ids", []):
+    try:
+        evidence_tool = create_evidence_retrieval_tool(
+            finding=finding,
+            evidence_references=state["evidence_references"],
+        )
 
-        evidence = evidence_tool.invoke({
-            "evidence_id": evidence_id
-        })
+        for evidence_id in finding.get("evidence_ids", []):
 
-        retrieved_evidence.append(evidence)
+            # Count the attempt before invoking the tool.
+            tool_calls += 1
 
-    return {
-        "retrieved_evidence": retrieved_evidence,
-        "tool_calls": len(retrieved_evidence),
-    }
+            evidence = evidence_tool.invoke({
+                "evidence_id": evidence_id
+            })
+
+            retrieved_evidence.append(evidence)
+
+        return {
+            "retrieved_evidence": retrieved_evidence,
+            "tool_calls": tool_calls,
+            "failure_stage": "none",
+        }
+
+    except Exception as error:
+        return {
+            "retrieved_evidence": retrieved_evidence,
+            "tool_calls": tool_calls,
+            "investigation_status": "failed",
+            "failure_stage": "evidence_retrieval",
+            "errors": state["errors"] + [str(error)],
+        }
 
 
 def investigate_with_gemini(
     state: InvestigationState,
 ) -> dict:
-    """Generate an evidence-based investigation report using Gemini."""
+    """Generate and validate the investigation report."""
 
-    report = generate_investigation_report(
-        finding=state["finding"],
-        retrieved_evidence=state["retrieved_evidence"],
-    )
+    try:
+        report = generate_investigation_report(
+            finding=state["finding"],
+            retrieved_evidence=state["retrieved_evidence"],
+        )
+
+    except Exception as error:
+        return {
+            "investigation_status": "failed",
+            "failure_stage": "gemini_investigation",
+            "errors": [str(error)],
+        }
+
+    try:
+        validate_investigation_report(
+            report=report,
+            finding=state["finding"],
+            retrieved_evidence=state["retrieved_evidence"],
+        )
+
+    except Exception as error:
+        return {
+            "investigation_status": "failed",
+            "failure_stage": "report_validation",
+            "errors": [str(error)],
+        }
 
     report_data = report.model_dump()
 
@@ -59,7 +100,19 @@ def investigate_with_gemini(
         "established_facts": report_data["established_facts"],
         "unknowns": report_data["unknowns"],
         "investigation_status": "completed",
+        "failure_stage": "none",
     }
+
+
+def route_after_evidence_retrieval(
+    state: InvestigationState,
+) -> str:
+    """Stop the graph if evidence retrieval failed."""
+
+    if state["investigation_status"] == "failed":
+        return "end"
+
+    return "investigate"
 
 
 def build_investigation_graph():
@@ -72,7 +125,16 @@ def build_investigation_graph():
 
     graph.add_edge(START, "select_finding")
     graph.add_edge("select_finding", "retrieve_evidence")
-    graph.add_edge("retrieve_evidence", "investigate_with_gemini")
+
+    graph.add_conditional_edges(
+        "retrieve_evidence",
+        route_after_evidence_retrieval,
+        {
+            "end": END,
+            "investigate": "investigate_with_gemini",
+        },
+    )
+
     graph.add_edge("investigate_with_gemini", END)
 
     return graph.compile()

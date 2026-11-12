@@ -56,6 +56,11 @@ def test_process_application_investigates_all_findings(monkeypatch):
         for investigation in result["investigation_results"]
     )
 
+    assert all(
+        investigation["failure_stage"] == "none"
+        for investigation in result["investigation_results"]
+    )
+
     # The two findings must remain distinguishable.
     finding_ids = {
         investigation["finding_id"]
@@ -112,4 +117,16 @@ def test_process_application_continues_after_investigation_failure(
 
     assert "Simulated Gemini failure." in (
         result["investigation_results"][0]["errors"]
+    )
+
+    # The first investigation failed during Gemini execution.
+    assert (
+        result["investigation_results"][0]["failure_stage"]
+        == "gemini_investigation"
+    )
+
+    # The second investigation completed successfully.
+    assert (
+        result["investigation_results"][1]["failure_stage"]
+        == "none"
     )

@@ -1,53 +1,45 @@
 
-from app.investigation_graph import build_investigation_graph
-from app.document_extractor import extract_application_fields
-from app.verification_engine import verify_application_fields
-from app.investigation_models import InvestigationReport
+
+import pytest
+
 import app.investigation_graph as investigation_graph
+
+from app.document_extractor import extract_application_fields
+from app.investigation_models import InvestigationReport
+from app.investigation_graph import build_investigation_graph
+from app.verification_engine import verify_application_fields
 
 
 def test_investigation_graph_processes_unattributed_credit(monkeypatch):
 
     extracted = extract_application_fields("APP-001")
-
     findings = verify_application_fields(extracted)
 
     finding = next(
-        finding
-        for finding in findings
-        if finding.finding_type == "unattributed_credit"
+        item
+        for item in findings
+        if item.finding_type == "unattributed_credit"
     )
 
-    graph = build_investigation_graph()
-
-    initial_state = {
-        "application_id": "APP-001",
-        "finding": finding.model_dump(),
-        "evidence_references": [
-            evidence.model_dump()
-            for evidence in extracted["evidence_references"]
-        ],
-        "retrieved_evidence": [],
-        "established_facts": [],
-        "unknowns": [],
-        "investigation_status": "pending",
-        "tool_calls": 0,
-        "errors": [],
-    }
-
     def fake_investigation_report(finding, retrieved_evidence):
+
+        evidence_ids = [
+            evidence["evidence_id"]
+            for evidence in retrieved_evidence
+        ]
+
         return InvestigationReport(
-            summary="A credit transaction of ₹10,000 requires investigation.",
+            summary="Investigation completed.",
             established_facts=[
-                "A credit transaction of ₹10,000 occurred on 10-09-2026."
+                "A ₹10,000 UPI credit from R. Mehta is recorded."
             ],
             unknowns=[
-                "The relationship between this credit and salary is unknown."
+                "The purpose of this transaction is unknown."
             ],
-            assessment="supported_discrepancy",
-            evidence_ids_used=["APP-001-E006"],
+            assessment="insufficient_evidence",
+            evidence_ids_used=evidence_ids,
             human_review_required=True,
-            reviewer_guidance="Verify the source of the transaction.",
+            reviewer_guidance="Verify the transaction purpose.",
         )
 
     monkeypatch.setattr(
@@ -56,28 +48,153 @@ def test_investigation_graph_processes_unattributed_credit(monkeypatch):
         fake_investigation_report,
     )
 
+    graph = build_investigation_graph()
+
+    initial_state = {
+        "application_id": "APP-001",
+        "finding": finding.model_dump(mode="json"),
+        "evidence_references": [
+            evidence.model_dump(mode="json")
+            for evidence in extracted["evidence_references"]
+        ],
+        "retrieved_evidence": [],
+        "established_facts": [],
+        "unknowns": [],
+        "investigation_report": {},
+        "investigation_status": "pending",
+        "failure_stage": "none",
+        "tool_calls": 0,
+        "errors": [],
+    }
+
     result = graph.invoke(initial_state)
 
     assert result["investigation_status"] == "completed"
-
+    assert result["failure_stage"] == "none"
     assert len(result["retrieved_evidence"]) == 1
+    assert result["retrieved_evidence"][0]["evidence_id"] == "APP-001-E006"
+    assert result["tool_calls"] == 1
+    assert result["investigation_report"]["human_review_required"] is True
 
-    assert result["retrieved_evidence"][0]["evidence_id"] == (
-        "APP-001-E006"
+
+def test_investigation_graph_rejects_invalid_report(monkeypatch):
+
+    extracted = extract_application_fields("APP-001")
+    findings = verify_application_fields(extracted)
+
+    finding = next(
+        item
+        for item in findings
+        if item.finding_type == "unattributed_credit"
     )
 
+    def fake_invalid_report(finding, retrieved_evidence):
+        return InvestigationReport(
+            summary="Invalid investigation report.",
+            established_facts=["A transaction was recorded."],
+            unknowns=["The transaction purpose is unknown."],
+            assessment="insufficient_evidence",
+            evidence_ids_used=["APP-001-E999"],
+            human_review_required=True,
+            reviewer_guidance="Review the transaction.",
+        )
+
+    monkeypatch.setattr(
+        investigation_graph,
+        "generate_investigation_report",
+        fake_invalid_report,
+    )
+
+    graph = build_investigation_graph()
+
+    initial_state = {
+        "application_id": "APP-001",
+        "finding": finding.model_dump(mode="json"),
+        "evidence_references": [
+            evidence.model_dump(mode="json")
+            for evidence in extracted["evidence_references"]
+        ],
+        "retrieved_evidence": [],
+        "established_facts": [],
+        "unknowns": [],
+        "investigation_report": {},
+        "investigation_status": "pending",
+        "failure_stage": "none",
+        "tool_calls": 0,
+        "errors": [],
+    }
+
+    result = graph.invoke(initial_state)
+
+    assert result["investigation_status"] == "failed"
+    assert result["failure_stage"] == "report_validation"
+    assert result["investigation_report"] == {}
+
+    assert any(
+        "not retrieved" in error
+        for error in result["errors"]
+    )
+
+def test_investigation_graph_handles_evidence_retrieval_failure(monkeypatch):
+
+    extracted = extract_application_fields("APP-001")
+    findings = verify_application_fields(extracted)
+
+    finding = next(
+        item
+        for item in findings
+        if item.finding_type == "unattributed_credit"
+    )
+
+    class FailingEvidenceTool:
+        def invoke(self, arguments):
+            raise RuntimeError("Simulated evidence retrieval failure.")
+
+    monkeypatch.setattr(
+        investigation_graph,
+        "create_evidence_retrieval_tool",
+        lambda finding, evidence_references: FailingEvidenceTool(),
+    )
+
+    def unexpected_gemini_call(finding, retrieved_evidence):
+        raise AssertionError(
+            "Gemini should not run after evidence retrieval fails."
+        )
+
+    monkeypatch.setattr(
+        investigation_graph,
+        "generate_investigation_report",
+        unexpected_gemini_call,
+    )
+
+    graph = build_investigation_graph()
+
+    initial_state = {
+        "application_id": "APP-001",
+        "finding": finding.model_dump(mode="json"),
+        "evidence_references": [
+            evidence.model_dump(mode="json")
+            for evidence in extracted["evidence_references"]
+        ],
+        "retrieved_evidence": [],
+        "established_facts": [],
+        "unknowns": [],
+        "investigation_report": {},
+        "investigation_status": "pending",
+        "failure_stage": "none",
+        "tool_calls": 0,
+        "errors": [],
+    }
+
+    result = graph.invoke(initial_state)
+
+    assert result["investigation_status"] == "failed"
+    assert result["failure_stage"] == "evidence_retrieval"
+    assert result["investigation_report"] == {}
+    assert result["retrieved_evidence"] == []
     assert result["tool_calls"] == 1
 
     assert any(
-        "10,000" in fact or "10000" in fact
-        for fact in result["established_facts"]
+        "Simulated evidence retrieval failure." in error
+        for error in result["errors"]
     )
-
-    assert result["investigation_report"]["human_review_required"] is True
-
-    assert "APP-001-E006" in (
-        result["investigation_report"]["evidence_ids_used"]
-    )
-
-    assert len(result["unknowns"]) > 0
-

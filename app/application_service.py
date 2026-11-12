@@ -33,6 +33,7 @@ def process_application(application_id: str) -> dict:
             continue
 
         initial_state = {
+            "failure_stage": "none",
             "application_id": application_id,
             "finding": finding.model_dump(mode="json"),
             "evidence_references": evidence_references,
@@ -55,6 +56,7 @@ def process_application(application_id: str) -> dict:
                 "retrieved_evidence": result["retrieved_evidence"],
                 "tool_calls": result["tool_calls"],
                 "errors": result["errors"],
+                "failure_stage": result["failure_stage"],
             })
 
         except Exception as error:
@@ -67,6 +69,7 @@ def process_application(application_id: str) -> dict:
                 "retrieved_evidence": [],
                 "tool_calls": 0,
                 "errors": [str(error)],
+                "failure_stage": "graph_execution",
             })
 
     # 5. Determine overall processing status.
