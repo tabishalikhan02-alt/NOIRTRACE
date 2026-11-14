@@ -11,7 +11,7 @@ def test_all_evaluation_cases_pass():
 
     results = [evaluate_case(case) for case in cases]
 
-    assert len(results) == 10
+    assert len(results) == 13
     assert all(result["passed"] for result in results)
 
 

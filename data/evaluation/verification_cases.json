@@ -384,4 +384,109 @@
     },
     "expected_findings": []
   }
+,
+{
+  "case_id": "EV-011",
+  "description": "Employer credit matches despite the Pvt Ltd suffix in the salary slip.",
+  "fields": {
+    "application_id": "EV-011",
+    "identity": {
+      "full_name": "Rahul Sharma",
+      "full_name_evidence_id": "EV-011-E001"
+    },
+    "salary": {
+      "employee_name": "Rahul Sharma",
+      "employee_name_evidence_id": "EV-011-E002",
+      "employer_name": "ABC Technologies Pvt Ltd",
+      "net_monthly_salary": 45000,
+      "net_monthly_salary_evidence_id": "EV-011-E003"
+    },
+    "bank_statement": {
+      "account_holder": "Rahul Sharma",
+      "account_holder_evidence_id": "EV-011-E004",
+      "transactions": [
+        {
+          "transaction_type": "credit",
+          "description": "ABC Technologies",
+          "amount": 45000,
+          "evidence_id": "EV-011-E005"
+        }
+      ]
+    }
+  },
+  "expected_findings": []
+},
+{
+  "case_id": "EV-012",
+  "description": "Employer credit matches despite punctuation differences.",
+  "fields": {
+    "application_id": "EV-012",
+    "identity": {
+      "full_name": "Rahul Sharma",
+      "full_name_evidence_id": "EV-012-E001"
+    },
+    "salary": {
+      "employee_name": "Rahul Sharma",
+      "employee_name_evidence_id": "EV-012-E002",
+      "employer_name": "ABC-Technologies",
+      "net_monthly_salary": 45000,
+      "net_monthly_salary_evidence_id": "EV-012-E003"
+    },
+    "bank_statement": {
+      "account_holder": "Rahul Sharma",
+      "account_holder_evidence_id": "EV-012-E004",
+      "transactions": [
+        {
+          "transaction_type": "credit",
+          "description": "ABC Technologies",
+          "amount": 45000,
+          "evidence_id": "EV-012-E005"
+        }
+      ]
+    }
+  },
+  "expected_findings": []
+},
+{
+  "case_id": "EV-013",
+  "description": "Similar employer names are not automatically treated as equivalent.",
+  "fields": {
+    "application_id": "EV-013",
+    "identity": {
+      "full_name": "Rahul Sharma",
+      "full_name_evidence_id": "EV-013-E001"
+    },
+    "salary": {
+      "employee_name": "Rahul Sharma",
+      "employee_name_evidence_id": "EV-013-E002",
+      "employer_name": "ABC Technologies",
+      "net_monthly_salary": 45000,
+      "net_monthly_salary_evidence_id": "EV-013-E003"
+    },
+    "bank_statement": {
+      "account_holder": "Rahul Sharma",
+      "account_holder_evidence_id": "EV-013-E004",
+      "transactions": [
+        {
+          "transaction_type": "credit",
+          "description": "ABC Technology Services",
+          "amount": 45000,
+          "evidence_id": "EV-013-E005"
+        }
+      ]
+    }
+  },
+  "expected_findings": [
+    {
+      "finding_type": "salary_unable_to_verify",
+      "evidence_ids": ["EV-013-E003"]
+    },
+    {
+      "finding_type": "unattributed_credit",
+      "evidence_ids": ["EV-013-E005"]
+    }
+  ]
+}  
 ]
+
+
