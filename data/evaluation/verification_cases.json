@@ -1,0 +1,387 @@
+
+[
+  {
+    "case_id": "EV-001",
+    "description": "All documents match and salary credit is consistent.",
+    "fields": {
+      "application_id": "EV-001",
+      "identity": {
+        "full_name": "Rahul Sharma",
+        "full_name_evidence_id": "EV-001-E001"
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-001-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 45000,
+        "net_monthly_salary_evidence_id": "EV-001-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-001-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 45000,
+            "evidence_id": "EV-001-E005"
+          }
+        ]
+      }
+    },
+    "expected_findings": []
+  },
+  {
+    "case_id": "EV-002",
+    "description": "Declared salary differs from employer credit.",
+    "fields": {
+      "application_id": "EV-002",
+      "identity": {
+        "full_name": "Rahul Sharma",
+        "full_name_evidence_id": "EV-002-E001"
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-002-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 45000,
+        "net_monthly_salary_evidence_id": "EV-002-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-002-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 35000,
+            "evidence_id": "EV-002-E005"
+          }
+        ]
+      }
+    },
+    "expected_findings": [
+      {
+        "finding_type": "salary_credit_mismatch",
+        "evidence_ids": [
+          "EV-002-E003",
+          "EV-002-E005"
+        ]
+      }
+    ]
+  },
+
+  {
+    "case_id": "EV-003",
+    "description": "An additional UPI credit is not treated as salary.",
+    "fields": {
+      "application_id": "EV-003",
+      "identity": {
+        "full_name": "Rahul Sharma",
+        "full_name_evidence_id": "EV-003-E001"
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-003-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 35000,
+        "net_monthly_salary_evidence_id": "EV-003-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-003-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 35000,
+            "evidence_id": "EV-003-E005"
+          },
+          {
+            "transaction_type": "credit",
+            "description": "UPI Transfer - R. Mehta",
+            "amount": 10000,
+            "evidence_id": "EV-003-E006"
+          }
+        ]
+      }
+    },
+    "expected_findings": [
+      {
+        "finding_type": "unattributed_credit",
+        "evidence_ids": ["EV-003-E006"]
+      }
+    ]
+  },
+  {
+    "case_id": "EV-004",
+    "description": "The applicant name differs across identity and bank documents.",
+    "fields": {
+      "application_id": "EV-004",
+      "identity": {
+        "full_name": "Rahul Sharma",
+        "full_name_evidence_id": "EV-004-E001"
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-004-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 45000,
+        "net_monthly_salary_evidence_id": "EV-004-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rohan Sharma",
+        "account_holder_evidence_id": "EV-004-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 45000,
+            "evidence_id": "EV-004-E005"
+          }
+        ]
+      }
+    },
+    "expected_findings": [
+      {
+        "finding_type": "identity_name_mismatch",
+        "evidence_ids": [
+          "EV-004-E001",
+          "EV-004-E002",
+          "EV-004-E004"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "EV-005",
+    "description": "Identity document does not provide an applicant name.",
+    "fields": {
+      "application_id": "EV-005",
+      "identity": {
+        "full_name": null,
+        "full_name_evidence_id": null
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-005-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 45000,
+        "net_monthly_salary_evidence_id": "EV-005-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-005-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 45000,
+            "evidence_id": "EV-005-E005"
+          }
+        ]
+      }
+    },
+    "expected_findings": [
+      {
+        "finding_type": "missing_identity_information",
+        "evidence_ids": [
+          "EV-005-E002",
+          "EV-005-E004"
+        ]
+      }
+    ]
+  },
+  {
+    "case_id": "EV-006",
+    "description": "No employer salary credit is present in the bank statement.",
+    "fields": {
+      "application_id": "EV-006",
+      "identity": {
+        "full_name": "Rahul Sharma",
+        "full_name_evidence_id": "EV-006-E001"
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-006-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 45000,
+        "net_monthly_salary_evidence_id": "EV-006-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-006-E004",
+        "transactions": [
+          {
+            "transaction_type": "debit",
+            "description": "Rent Payment",
+            "amount": 12000,
+            "evidence_id": "EV-006-E005"
+          }
+        ]
+      }
+    },
+    "expected_findings": [
+      {
+        "finding_type": "salary_unable_to_verify",
+        "evidence_ids": ["EV-006-E003"]
+      }
+    ]
+  },
+  {
+    "case_id": "EV-007",
+    "description": "Salary amount is missing despite an employer credit being present.",
+    "fields": {
+      "application_id": "EV-007",
+      "identity": {
+        "full_name": "Rahul Sharma",
+        "full_name_evidence_id": "EV-007-E001"
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-007-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": null,
+        "net_monthly_salary_evidence_id": null
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-007-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 45000,
+            "evidence_id": "EV-007-E005"
+          }
+        ]
+      }
+    },
+    "expected_findings": [
+      {
+        "finding_type": "salary_unable_to_verify",
+        "evidence_ids": ["EV-007-E005"]
+      }
+    ]
+  },
+  {
+    "case_id": "EV-008",
+    "description": "Multiple employer credits add up to the declared salary.",
+    "fields": {
+      "application_id": "EV-008",
+      "identity": {
+        "full_name": "Rahul Sharma",
+        "full_name_evidence_id": "EV-008-E001"
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-008-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 45000,
+        "net_monthly_salary_evidence_id": "EV-008-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-008-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 20000,
+            "evidence_id": "EV-008-E005"
+          },
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 25000,
+            "evidence_id": "EV-008-E006"
+          }
+        ]
+      }
+    },
+    "expected_findings": []
+  },
+  {
+    "case_id": "EV-009",
+    "description": "Multiple additional credits are independently flagged as unattributed.",
+    "fields": {
+      "application_id": "EV-009",
+      "identity": {
+        "full_name": "Rahul Sharma",
+        "full_name_evidence_id": "EV-009-E001"
+      },
+      "salary": {
+        "employee_name": "Rahul Sharma",
+        "employee_name_evidence_id": "EV-009-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 45000,
+        "net_monthly_salary_evidence_id": "EV-009-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-009-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 45000,
+            "evidence_id": "EV-009-E005"
+          },
+          {
+            "transaction_type": "credit",
+            "description": "UPI Transfer - R. Mehta",
+            "amount": 10000,
+            "evidence_id": "EV-009-E006"
+          },
+          {
+            "transaction_type": "credit",
+            "description": "Cash Deposit",
+            "amount": 5000,
+            "evidence_id": "EV-009-E007"
+          }
+        ]
+      }
+    },
+    "expected_findings": [
+      {
+        "finding_type": "unattributed_credit",
+        "evidence_ids": ["EV-009-E006"]
+      },
+      {
+        "finding_type": "unattributed_credit",
+        "evidence_ids": ["EV-009-E007"]
+      }
+    ]
+  },
+  {
+    "case_id": "EV-010",
+    "description": "Name differences in capitalization and whitespace are normalized.",
+    "fields": {
+      "application_id": "EV-010",
+      "identity": {
+        "full_name": "RAHUL SHARMA",
+        "full_name_evidence_id": "EV-010-E001"
+      },
+      "salary": {
+        "employee_name": "  Rahul   Sharma  ",
+        "employee_name_evidence_id": "EV-010-E002",
+        "employer_name": "ABC Technologies",
+        "net_monthly_salary": 45000,
+        "net_monthly_salary_evidence_id": "EV-010-E003"
+      },
+      "bank_statement": {
+        "account_holder": "Rahul Sharma",
+        "account_holder_evidence_id": "EV-010-E004",
+        "transactions": [
+          {
+            "transaction_type": "credit",
+            "description": "ABC Technologies",
+            "amount": 45000,
+            "evidence_id": "EV-010-E005"
+          }
+        ]
+      }
+    },
+    "expected_findings": []
+  }
+]
