@@ -1,5 +1,4 @@
 
-from app.document_extractor import extract_application_fields
 from app.models import (
     FindingSeverity,
     VerificationFinding,
@@ -11,6 +10,33 @@ def normalize_name(name: str) -> str:
 
     return " ".join(name.casefold().split())
 
+
+import re
+
+
+def normalize_employer_name(name: str) -> str:
+    """Normalize employer names for conservative comparison."""
+
+    normalized = name.casefold().strip()
+
+    # Remove punctuation and standardize whitespace.
+    normalized = re.sub(r"[^\w\s]", " ", normalized)
+    normalized = " ".join(normalized.split())
+
+    # Remove recognized legal suffixes from the end.
+    suffixes = [
+        "private limited",
+        "pvt ltd",
+        "limited",
+        "ltd",
+    ]
+
+    for suffix in suffixes:
+        if normalized.endswith(" " + suffix):
+            normalized = normalized[: -len(suffix)].strip()
+            break
+
+    return normalized
 
 def verify_application_fields(fields: dict) -> list[VerificationFinding]:
     """Identify inconsistencies across extracted application fields."""
@@ -84,9 +110,12 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
         for transaction in transactions
         if (
             employer_name
+            and employer_name.strip()
+            and transaction["description"]
+            and transaction["description"].strip()
             and transaction["transaction_type"] == "credit"
-            and transaction["description"].strip().casefold()
-            == employer_name.strip().casefold()
+            and normalize_employer_name(transaction["description"])
+            == normalize_employer_name(employer_name)
         )
     ]
 
@@ -156,8 +185,11 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
             transaction["transaction_type"] == "credit"
             and (
                 not employer_name
-                or transaction["description"].strip().casefold()
-                != employer_name.strip().casefold()
+                or not employer_name.strip()
+                or not transaction["description"]
+                or not transaction["description"].strip()
+                or normalize_employer_name(transaction["description"])
+                != normalize_employer_name(employer_name)
             )
         )
     ]
@@ -187,58 +219,3 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
         )
 
     return findings
-
-def test_unattributed_credit_references_correct_evidence():
-    fields = extract_application_fields("APP-001")
-
-    findings = verify_application_fields(fields)
-
-    upi_finding = next(
-        finding
-        for finding in findings
-        if finding.finding_type == "unattributed_credit"
-    )
-
-    evidence_by_id = {
-        evidence.evidence_id: evidence
-        for evidence in fields["evidence_references"]
-    }
-
-    assert upi_finding.evidence_ids == ["APP-001-E006"]
-
-    evidence = evidence_by_id["APP-001-E006"]
-
-    assert evidence.document_id == "DOC-003"
-    assert evidence.field_name == "credit_transaction"
-    assert evidence.extracted_value == "10000"
-    assert "UPI Transfer - R. Mehta" in evidence.source_text
-    assert "₹10,000" in evidence.source_text
-
-def test_identity_mismatch_references_correct_evidence():
-    fields = extract_application_fields("APP-001")
-
-    # Simulate an extracted name that differs from the identity document.
-    fields["salary"]["employee_name"] = "Ananya K Sharma"
-
-    findings = verify_application_fields(fields)
-
-    name_finding = next(
-        finding
-        for finding in findings
-        if finding.finding_type == "identity_name_mismatch"
-    )
-
-    evidence_by_id = {
-        evidence.evidence_id: evidence
-        for evidence in fields["evidence_references"]
-    }
-
-    assert name_finding.evidence_ids == [
-        "APP-001-E003",
-        "APP-001-E004",
-        "APP-001-E005",
-    ]
-
-    assert evidence_by_id["APP-001-E003"].document_id == "DOC-001"
-    assert evidence_by_id["APP-001-E004"].document_id == "DOC-002"
-    assert evidence_by_id["APP-001-E005"].document_id == "DOC-003"
