@@ -24,11 +24,11 @@ class InvestigationState(TypedDict):
     ]
 
     failure_stage: Literal[
-    "none",
-    "evidence_retrieval",
-    "gemini_investigation",
-    "report_validation",
-    "graph_execution",
+        "none",
+        "evidence_retrieval",
+        "gemini_investigation",
+        "report_validation",
+        "graph_execution",
     ]
 
     tool_calls: int

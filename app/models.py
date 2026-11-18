@@ -1,6 +1,6 @@
 
 from enum import Enum
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class VerificationStatus(str, Enum):
@@ -89,19 +89,33 @@ class ReviewAction(str, Enum):
     OVERRIDE_FINDING = "override_finding"
     REQUEST_INFORMATION = "request_information"
 
+class ReviewStatus(str, Enum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    OVERRIDDEN = "overridden"
+    INFORMATION_REQUESTED = "information_requested"
+
 
 class ReviewDecision(BaseModel):
     review_id: str
     application_id: str
     finding_id: str
-
     reviewer_id: str
     action: ReviewAction
     reasoning: str = Field(min_length=1)
-
     reviewed_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
+
+    @field_validator("reviewer_id", "reasoning")
+    @classmethod
+    def validate_non_empty_text(cls, value: str) -> str:
+        value = value.strip()
+
+        if not value:
+            raise ValueError("This field cannot be empty or whitespace.")
+
+        return value
 
 
 from app.models import VerificationFinding

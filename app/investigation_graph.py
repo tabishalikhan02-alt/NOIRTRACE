@@ -76,7 +76,7 @@ def investigate_with_gemini(
         return {
             "investigation_status": "failed",
             "failure_stage": "gemini_investigation",
-            "errors": [str(error)],
+            "errors": state["errors"] + [str(error)],
         }
 
     try:

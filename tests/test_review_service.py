@@ -3,10 +3,13 @@ import pytest
 
 from pydantic import ValidationError
 
-from app.models import ReviewAction
+from app.models import ReviewAction, ReviewStatus
 from app.models import VerificationFinding, FindingSeverity
-from app.review_service import create_review_decision
-
+from app.review_service import (
+    create_review_decision,
+    get_finding_review_status,
+    record_review_decision,
+)
 
 @pytest.mark.parametrize(
     "action",
@@ -147,4 +150,99 @@ def test_invalid_review_is_not_saved_to_database(tmp_path):
     history = repository.get_review_history("APP-002")
 
     assert history == []
+def test_finding_without_review_has_pending_status(tmp_path):
 
+    repository = ReviewRepository(
+        str(tmp_path / "reviews.db")
+    )
+
+    status = get_finding_review_status(
+        repository=repository,
+        application_id="APP-001",
+        finding_id="FIND-001",
+    )
+
+    assert status == ReviewStatus.PENDING
+
+
+@pytest.mark.parametrize(
+    "action, expected_status",
+    [
+        (
+            ReviewAction.ACCEPT_FINDING,
+            ReviewStatus.ACCEPTED,
+        ),
+        (
+            ReviewAction.OVERRIDE_FINDING,
+            ReviewStatus.OVERRIDDEN,
+        ),
+        (
+            ReviewAction.REQUEST_INFORMATION,
+            ReviewStatus.INFORMATION_REQUESTED,
+        ),
+    ],
+)
+def test_finding_review_status_matches_latest_action(
+    tmp_path,
+    action,
+    expected_status,
+):
+
+    repository = ReviewRepository(
+        str(tmp_path / "reviews.db")
+    )
+
+    decision = create_review_decision(
+        application_id="APP-001",
+        finding_id="FIND-001",
+        reviewer_id="REVIEWER-001",
+        action=action,
+        reasoning="Reviewed the supporting evidence.",
+    )
+
+    repository.save_review_decision(decision)
+
+    status = get_finding_review_status(
+        repository=repository,
+        application_id="APP-001",
+        finding_id="FIND-001",
+    )
+
+    assert status == expected_status
+
+def test_latest_review_determines_current_status(tmp_path):
+
+    repository = ReviewRepository(
+        str(tmp_path / "reviews.db")
+    )
+
+    actions = [
+        ReviewAction.REQUEST_INFORMATION,
+        ReviewAction.OVERRIDE_FINDING,
+        ReviewAction.ACCEPT_FINDING,
+    ]
+
+    for action in actions:
+        decision = create_review_decision(
+            application_id="APP-001",
+            finding_id="FIND-001",
+            reviewer_id="REVIEWER-001",
+            action=action,
+            reasoning="Review decision recorded for testing.",
+        )
+        repository.save_review_decision(decision)
+
+    status = get_finding_review_status(
+        repository=repository,
+        application_id="APP-001",
+        finding_id="FIND-001",
+    )
+
+    history = repository.get_review_history(
+        "APP-001",
+        "FIND-001",
+    )
+
+    assert status == ReviewStatus.ACCEPTED
+    assert len(history) == 3
+    assert history[-1].action == ReviewAction.ACCEPT_FINDING

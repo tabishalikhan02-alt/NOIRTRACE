@@ -3,6 +3,9 @@ from app.document_extractor import extract_application_fields
 from app.verification_engine import verify_application_fields
 from app.investigation_graph import build_investigation_graph
 
+from app.database import DATABASE_PATH
+from app.finding_repository import FindingRepository
+
 
 def process_application(application_id: str) -> dict:
     """
@@ -16,6 +19,10 @@ def process_application(application_id: str) -> dict:
     # 2. Generate deterministic verification findings.
     findings = verify_application_fields(extracted)
 
+    # 3. Persist verification findings.
+    finding_repository = FindingRepository(str(DATABASE_PATH))
+    finding_repository.save_findings(findings)
+    
     # 3. Prepare the investigation graph.
     graph = build_investigation_graph()
 
@@ -65,7 +72,7 @@ def process_application(application_id: str) -> dict:
             investigation_results.append({
                 "finding_id": finding.finding_id,
                 "investigation_status": "failed",
-                "investigation_report": {},
+                "investigation_report": None,
                 "retrieved_evidence": [],
                 "tool_calls": 0,
                 "errors": [str(error)],

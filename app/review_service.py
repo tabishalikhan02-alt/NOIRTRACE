@@ -1,7 +1,7 @@
 
 from uuid import uuid4
 
-from app.models import ReviewAction, ReviewDecision, VerificationFinding
+from app.models import ReviewAction, ReviewDecision, VerificationFinding, ReviewStatus
 from app.review_repository import ReviewRepository
 
 
@@ -24,6 +24,30 @@ def create_review_decision(
     )
 
     return decision
+
+def get_review_status(action: ReviewAction) -> ReviewStatus:
+    status_mapping = {
+        ReviewAction.ACCEPT_FINDING: ReviewStatus.ACCEPTED,
+        ReviewAction.OVERRIDE_FINDING: ReviewStatus.OVERRIDDEN,
+        ReviewAction.REQUEST_INFORMATION: ReviewStatus.INFORMATION_REQUESTED,
+    }
+
+    return status_mapping[action]
+
+def get_finding_review_status(
+    repository: ReviewRepository,
+    application_id: str,
+    finding_id: str,
+) -> ReviewStatus:
+    latest_review = repository.get_latest_review(
+        application_id=application_id,
+        finding_id=finding_id,
+    )
+
+    if latest_review is None:
+        return ReviewStatus.PENDING
+
+    return get_review_status(latest_review.action)
 
 def validate_finding_for_review(
     application_id: str,

@@ -3,6 +3,7 @@ import sqlite3
 from pathlib import Path
 
 from app.models import ReviewDecision
+from app.api_models import ReviewHistoryRecord
 
 
 class ReviewRepository:
@@ -68,7 +69,7 @@ class ReviewRepository:
         self,
         application_id: str,
         finding_id: str | None = None,
-    ) -> list[ReviewDecision]:
+    ) -> list[ReviewHistoryRecord]:
         """Retrieve review history for an application or finding."""
 
         query = """
@@ -94,6 +95,32 @@ class ReviewRepository:
             ).fetchall()
 
         return [
-            ReviewDecision.model_validate(dict(row))
+            ReviewHistoryRecord.model_validate(dict(row))
             for row in rows
         ]
+
+    def get_latest_review(
+        self,
+        application_id: str,
+        finding_id: str,
+    ) -> ReviewDecision | None:
+
+        with sqlite3.connect(self.db_path) as connection:
+            connection.row_factory = sqlite3.Row
+
+            row = connection.execute(
+                """
+                SELECT *
+                FROM review_decisions
+                WHERE application_id = ?
+                AND finding_id = ?
+                ORDER BY reviewed_at DESC, review_id DESC
+                LIMIT 1
+                """,
+                (application_id, finding_id),
+            ).fetchone()
+
+        if row is None:
+            return None
+
+        return ReviewDecision.model_validate(dict(row))
