@@ -270,3 +270,64 @@ def test_report_validation_failure_preserves_previous_errors(monkeypatch):
         "Earlier investigation warning.",
         "Simulated report validation failure.",
     ]
+
+
+def test_missing_evidence_reference_fails_investigation(monkeypatch):
+
+    extracted = extract_application_fields("APP-001")
+    findings = verify_application_fields(extracted)
+
+    finding = next(
+        item
+        for item in findings
+        if item.finding_type == "unattributed_credit"
+    )
+
+    finding_data = finding.model_dump(mode="json")
+
+    # The finding references an evidence ID that does not exist.
+    finding_data["evidence_ids"] = ["APP-001-E999"]
+
+    def unexpected_gemini_call(finding, retrieved_evidence):
+        raise AssertionError(
+            "Gemini must not run when evidence cannot be retrieved."
+        )
+
+    monkeypatch.setattr(
+        investigation_graph,
+        "generate_investigation_report",
+        unexpected_gemini_call,
+    )
+
+    graph = build_investigation_graph()
+
+    initial_state = {
+        "application_id": "APP-001",
+        "finding": finding_data,
+        "evidence_references": [
+            evidence.model_dump(mode="json")
+            for evidence in extracted["evidence_references"]
+        ],
+        "retrieved_evidence": [],
+        "established_facts": [],
+        "unknowns": [],
+        "investigation_report": {},
+        "investigation_status": "pending",
+        "failure_stage": "none",
+        "tool_calls": 0,
+        "errors": [],
+    }
+
+    result = graph.invoke(initial_state)
+
+    assert result["investigation_status"] == "failed"
+    assert result["failure_stage"] == "evidence_retrieval"
+    assert result["investigation_report"] == {}
+    assert result["retrieved_evidence"] == []
+    assert result["tool_calls"] == 1
+
+    assert any(
+        "APP-001-E999" in error
+        and "not found" in error
+        for error in result["errors"]
+    )
