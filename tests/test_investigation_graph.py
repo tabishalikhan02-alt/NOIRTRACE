@@ -6,8 +6,11 @@ import app.investigation_graph as investigation_graph
 
 from app.document_extractor import extract_application_fields
 from app.investigation_models import InvestigationReport
-from app.investigation_graph import build_investigation_graph
 from app.verification_engine import verify_application_fields
+from app.investigation_graph import (
+    build_investigation_graph,
+    investigate_with_gemini,
+)
 
 
 def test_investigation_graph_processes_unattributed_credit(monkeypatch):
@@ -198,3 +201,72 @@ def test_investigation_graph_handles_evidence_retrieval_failure(monkeypatch):
         "Simulated evidence retrieval failure." in error
         for error in result["errors"]
     )
+
+
+def test_gemini_failure_is_handled(monkeypatch):
+
+    def failing_investigation_report(finding, retrieved_evidence):
+        raise RuntimeError("Simulated Gemini API failure.")
+
+    monkeypatch.setattr(
+        investigation_graph,
+        "generate_investigation_report",
+        failing_investigation_report,
+    )
+
+    state = {
+        "finding": {"finding_id": "FIND-001"},
+        "retrieved_evidence": [],
+        "errors": [],
+    }
+
+    result = investigate_with_gemini(state)
+
+    assert result["investigation_status"] == "failed"
+    assert result["failure_stage"] == "gemini_investigation"
+    assert len(result["errors"]) == 1
+    assert "Simulated Gemini API failure." in result["errors"][0]
+
+
+def test_report_validation_failure_preserves_previous_errors(monkeypatch):
+
+    valid_report = InvestigationReport(
+        summary="Investigation completed.",
+        established_facts=[],
+        unknowns=["The transaction purpose is unknown."],
+        assessment="insufficient_evidence",
+        evidence_ids_used=[],
+        human_review_required=True,
+        reviewer_guidance="Review the transaction purpose.",
+    )
+
+    monkeypatch.setattr(
+        investigation_graph,
+        "generate_investigation_report",
+        lambda finding, retrieved_evidence: valid_report,
+    )
+
+    def failing_validation(report, finding, retrieved_evidence):
+        raise ValueError("Simulated report validation failure.")
+
+    monkeypatch.setattr(
+        investigation_graph,
+        "validate_investigation_report",
+        failing_validation,
+    )
+
+    state = {
+        "finding": {"finding_id": "FIND-001"},
+        "retrieved_evidence": [],
+        "errors": ["Earlier investigation warning."],
+    }
+
+    result = investigate_with_gemini(state)
+
+    assert result["investigation_status"] == "failed"
+    assert result["failure_stage"] == "report_validation"
+
+    assert result["errors"] == [
+        "Earlier investigation warning.",
+        "Simulated report validation failure.",
+    ]

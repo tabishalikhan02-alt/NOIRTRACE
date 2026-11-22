@@ -90,7 +90,7 @@ def investigate_with_gemini(
         return {
             "investigation_status": "failed",
             "failure_stage": "report_validation",
-            "errors": [str(error)],
+            "errors": state["errors"] + [str(error)]
         }
 
     report_data = report.model_dump()
