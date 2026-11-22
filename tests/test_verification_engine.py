@@ -276,3 +276,211 @@ def test_missing_transaction_description_does_not_match_employer():
 
     assert "salary_unable_to_verify" in finding_types
     assert "unattributed_credit" in finding_types
+
+
+def test_salary_mismatch_handles_missing_transaction_evidence_id():
+    fields = {
+        "application_id": "TEST-EVIDENCE-001",
+        "identity": {
+            "full_name": "Rahul Sharma",
+        },
+        "salary": {
+            "employee_name": "Rahul Sharma",
+            "employer_name": "ABC Technologies",
+            "net_monthly_salary": 45000,
+            "net_monthly_salary_evidence_id": "E001",
+        },
+        "bank_statement": {
+            "account_holder": "Rahul Sharma",
+            "transactions": [
+                {
+                    "transaction_type": "credit",
+                    "description": "ABC Technologies",
+                    "amount": 35000,
+                    # Intentionally missing evidence_id.
+                }
+            ],
+        },
+    }
+
+    findings = verify_application_fields(fields)
+
+    salary_finding = next(
+        finding
+        for finding in findings
+        if finding.finding_type == "salary_credit_mismatch"
+    )
+
+    assert salary_finding.evidence_ids == ["E001"]
+
+
+def test_missing_declared_salary_returns_unable_to_verify():
+    fields = {
+        "application_id": "TEST-EVIDENCE-002",
+        "identity": {
+            "full_name": "Rahul Sharma",
+        },
+        "salary": {
+            "employee_name": "Rahul Sharma",
+            "employer_name": "ABC Technologies",
+            "net_monthly_salary": None,
+            "net_monthly_salary_evidence_id": "E001",
+        },
+        "bank_statement": {
+            "account_holder": "Rahul Sharma",
+            "transactions": [
+                {
+                    "transaction_type": "credit",
+                    "description": "ABC Technologies",
+                    "amount": 35000,
+                    "evidence_id": "E002",
+                }
+            ],
+        },
+    }
+
+    findings = verify_application_fields(fields)
+
+    finding_types = [
+        finding.finding_type for finding in findings
+    ]
+
+    assert "salary_unable_to_verify" in finding_types
+    assert "salary_credit_mismatch" not in finding_types
+
+    salary_finding = next(
+        finding for finding in findings
+        if finding.finding_type == "salary_unable_to_verify"
+    )
+
+    assert salary_finding.evidence_ids == ["E001", "E002"]
+
+
+def test_missing_employer_name_does_not_assume_salary_source():
+    fields = {
+        "application_id": "TEST-EVIDENCE-003",
+        "identity": {
+            "full_name": "Rahul Sharma",
+        },
+        "salary": {
+            "employee_name": "Rahul Sharma",
+            "employer_name": None,
+            "net_monthly_salary": 45000,
+        },
+        "bank_statement": {
+            "account_holder": "Rahul Sharma",
+            "transactions": [
+                {
+                    "transaction_type": "credit",
+                    "description": "ABC Technologies",
+                    "amount": 45000,
+                    "evidence_id": "E001",
+                }
+            ],
+        },
+    }
+
+    findings = verify_application_fields(fields)
+
+    finding_types = [
+        finding.finding_type for finding in findings
+    ]
+
+    assert "salary_unable_to_verify" in finding_types
+    assert "unattributed_credit" in finding_types
+    assert "salary_credit_mismatch" not in finding_types
+
+
+def test_empty_bank_transactions_return_unable_to_verify():
+    fields = {
+        "application_id": "TEST-EVIDENCE-004",
+        "identity": {
+            "full_name": "Rahul Sharma",
+        },
+        "salary": {
+            "employee_name": "Rahul Sharma",
+            "employer_name": "ABC Technologies",
+            "net_monthly_salary": 45000,
+        },
+        "bank_statement": {
+            "account_holder": "Rahul Sharma",
+            "transactions": [],
+        },
+    }
+
+    findings = verify_application_fields(fields)
+
+    finding_types = [
+        finding.finding_type for finding in findings
+    ]
+
+    assert "salary_unable_to_verify" in finding_types
+    assert "salary_credit_mismatch" not in finding_types
+    assert "unattributed_credit" not in finding_types
+
+
+def test_missing_transaction_amount_does_not_crash():
+    fields = {
+        "application_id": "TEST-EVIDENCE-005",
+        "identity": {
+            "full_name": "Rahul Sharma",
+        },
+        "salary": {
+            "employee_name": "Rahul Sharma",
+            "employer_name": "ABC Technologies",
+            "net_monthly_salary": 45000,
+        },
+        "bank_statement": {
+            "account_holder": "Rahul Sharma",
+            "transactions": [
+                {
+                    "transaction_type": "credit",
+                    "description": "ABC Technologies",
+                    "amount": None,
+                    "evidence_id": "E001",
+                }
+            ],
+        },
+    }
+
+    findings = verify_application_fields(fields)
+
+    finding_types = [
+        finding.finding_type for finding in findings
+    ]
+
+    assert "salary_unable_to_verify" in finding_types
+    assert "salary_credit_mismatch" not in finding_types
+
+def test_non_numeric_transaction_amount_does_not_crash():
+    fields = {
+        "application_id": "TEST-EVIDENCE-006",
+        "identity": {
+            "full_name": "Rahul Sharma",
+        },
+        "salary": {
+            "employee_name": "Rahul Sharma",
+            "employer_name": "ABC Technologies",
+            "net_monthly_salary": 45000,
+        },
+        "bank_statement": {
+            "account_holder": "Rahul Sharma",
+            "transactions": [
+                {
+                    "transaction_type": "credit",
+                    "description": "ABC Technologies",
+                    "amount": "unknown",
+                    "evidence_id": "E001",
+                }
+            ],
+        },
+    }
+
+    findings = verify_application_fields(fields)
+
+    finding_types = [
+        finding.finding_type for finding in findings
+    ]
+
+    assert "salary_unable_to_verify" in finding_types
+    assert "salary_credit_mismatch" not in finding_types

@@ -4,7 +4,7 @@ from fastapi import FastAPI, HTTPException
 
 from app.database import DATABASE_PATH
 from app.finding_repository import FindingRepository
-from app.api_models import FindingsResponse
+from app.api_models import FindingsResponse, InvestigationResultsResponse
 
 from app.api_models import ReviewRequest, ReviewResponse
 from app.review_repository import ReviewRepository
@@ -12,6 +12,10 @@ from app.review_service import record_review_decision
 from app.review_service import get_finding_review_status
 
 from app.api_models import ReviewHistoryResponse
+
+from app.document_extractor import extract_application_fields
+from app.models import EvidenceReference
+from app.investigation_repository import InvestigationRepository
 
 app = FastAPI(
     title="NOIRTRACE API",
@@ -99,6 +103,44 @@ def get_application_findings(application_id: str):
     return {
         "application_id": application_id,
         "findings": findings_with_status,
+    }
+
+
+@app.get(
+    "/applications/{application_id}/evidence",
+    response_model=list[EvidenceReference],
+)
+def get_application_evidence(application_id: str):
+
+    try:
+        extracted = extract_application_fields(application_id)
+
+        return extracted["evidence_references"]
+
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail=str(error),
+        ) from error
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=400,
+            detail=str(error),
+        ) from error
+
+@app.get(
+    "/applications/{application_id}/investigations",
+    response_model=InvestigationResultsResponse,
+)
+def get_application_investigations(application_id: str):
+    repository = InvestigationRepository(str(DATABASE_PATH))
+
+    investigations = repository.get_results(application_id)
+
+    return {
+        "application_id": application_id,
+        "investigations": investigations,
     }
 
 @app.post(

@@ -124,7 +124,18 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
         for transaction in employer_credit_transactions
     ]
 
-    employer_credit_total = sum(employer_credits)
+    has_invalid_employer_credit_amount = any(
+        not isinstance(amount, (int, float)) or isinstance(amount, bool)
+        for amount in employer_credits
+    )
+
+    employer_credit_total = (
+        sum(employer_credits)
+        if not has_invalid_employer_credit_amount
+        else None
+    )
+
+
 
     # Collect evidence supporting the salary comparison.
     salary_evidence_id = salary.get(
@@ -146,7 +157,11 @@ def verify_application_fields(fields: dict) -> list[VerificationFinding]:
         if evidence_id
     ]
 
-    if declared_salary is None or not employer_credits:
+    if (
+        declared_salary is None
+        or not employer_credits
+        or has_invalid_employer_credit_amount
+    ):
         findings.append(
             VerificationFinding(
                 finding_id=f"{application_id}-SALARY-001",

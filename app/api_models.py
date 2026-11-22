@@ -89,3 +89,6 @@ class ReviewHistoryResponse(BaseModel):
     application_id: str
     reviews: list[ReviewHistoryRecord]
 
+class InvestigationResultsResponse(BaseModel):
+    application_id: str
+    investigations: list[InvestigationResultResponse]
