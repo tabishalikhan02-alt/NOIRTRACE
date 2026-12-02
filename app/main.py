@@ -1,5 +1,6 @@
 from app.application_service import process_application
 from app.api_models import ApplicationProcessingResponse
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 
 from app.database import DATABASE_PATH
@@ -16,13 +17,20 @@ from app.api_models import ReviewHistoryResponse
 from app.document_extractor import extract_application_fields
 from app.models import EvidenceReference
 from app.investigation_repository import InvestigationRepository
+from app.database import DATABASE_PATH, initialize_database
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    initialize_database()
+    yield
+
 
 app = FastAPI(
     title="NOIRTRACE API",
     description="Evidence-driven financial document investigation system.",
     version="0.1.0",
+    lifespan=lifespan,
 )
-
 
 @app.get("/health")
 def health_check():
